@@ -61,45 +61,46 @@ jobs:
             fi
           done
 
-          for APP_DIR in $(find "$PROJECT_DIR" -maxdepth 3 -type d -name "app"); do
-            PKG="com.aistudio.kalabrowser.qvmnkp"
-            GS_JSON=$(cat <<EOF
-{
-  "project_info": {
-    "project_number": "0",
-    "firebase_url": "https://dummy-project.firebaseio.com",
-    "project_id": "dummy-project",
-    "storage_bucket": "dummy-project.appspot.com"
-  },
-  "client": [
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:0:android:0000000000000000",
-        "android_client_info": {
-          "package_name": "$PKG"
-        }
-      },
-      "oauth_client": [],
-      "api_key": [{ "current_key": "AIzaSyDummyKeyForBuildOnly" }],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": []
-        }
-      }
-    }
-  ],
-  "configuration_version": "1"
-}
-EOF
-)
-            for TARGET in \
-              "$APP_DIR/google-services.json" \
-              "$APP_DIR/src/debug/google-services.json" \
-              "$APP_DIR/src/release/google-services.json"; do
-              mkdir -p "$(dirname "$TARGET")"
-              printf '%s\n' "$GS_JSON" > "$TARGET"
-            done
-          done
+          python3 - "$PROJECT_DIR" <<'PY'
+          import json, os, sys
+
+          project_dir = sys.argv[1]
+          pkg = "com.aistudio.kalabrowser.qvmnkp"
+
+          data = {
+              "project_info": {
+                  "project_number": "0",
+                  "firebase_url": "https://dummy-project.firebaseio.com",
+                  "project_id": "dummy-project",
+                  "storage_bucket": "dummy-project.appspot.com",
+              },
+              "client": [
+                  {
+                      "client_info": {
+                          "mobilesdk_app_id": "1:0:android:0000000000000000",
+                          "android_client_info": {"package_name": pkg},
+                      },
+                      "oauth_client": [],
+                      "api_key": [{"current_key": "AIzaSyDummyKeyForBuildOnly"}],
+                      "services": {"appinvite_service": {"other_platform_oauth_client": []}},
+                  }
+              ],
+              "configuration_version": "1",
+          }
+
+          for root, dirs, _ in os.walk(project_dir):
+              if "app" in dirs:
+                  app_dir = os.path.join(root, "app")
+                  targets = [
+                      os.path.join(app_dir, "google-services.json"),
+                      os.path.join(app_dir, "src", "debug", "google-services.json"),
+                      os.path.join(app_dir, "src", "release", "google-services.json"),
+                  ]
+                  for t in targets:
+                      os.makedirs(os.path.dirname(t), exist_ok=True)
+                      with open(t, "w", encoding="utf-8") as f:
+                          json.dump(data, f, indent=2)
+          PY
 
       - name: Build Debug APK
         run: |
